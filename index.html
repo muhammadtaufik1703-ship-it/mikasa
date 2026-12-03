@@ -327,16 +327,9 @@
         <p style="margin:0; font-size:12.5px; color:var(--text-muted);">Masuk sekali untuk mulai mendata aset &amp; misi tim</p>
       </div>
 
-      <div class="form-group" style="margin-bottom:12px;">
+      <div class="form-group" style="margin-bottom:14px;">
         <label for="firstLoginEmail">Email Terdaftar *</label>
         <input type="email" id="firstLoginEmail" placeholder="contoh@gmail.com" />
-      </div>
-      <div class="form-group" style="margin-bottom:12px;">
-        <label for="firstLoginPassword">Password *</label>
-        <input type="password" id="firstLoginPassword" placeholder="Masukkan password akun" style="width:100%; padding:9px 12px; border:1px solid var(--border); border-radius:9px; font-size:14px; font-family:inherit; color:var(--text); background:var(--surface-2);" />
-      </div>
-      <div id="firstAdminSetupHint" style="font-size:11.5px; color:#93c5fd; margin-bottom:12px; display:none;">
-        Login pertama: password yang Anda masukkan akan disimpan sebagai password akun Anda.
       </div>
       <div id="firstLoginErr" style="color:#f87171; font-size:12px; margin-bottom:10px; display:none;"></div>
       <button type="button" class="btn btn-primary" style="width:100%; padding:11px;" id="btnFirstLoginSubmit">Masuk ke Aplikasi</button>
@@ -520,6 +513,7 @@
             <option value="mobil">🚗 Mobil</option>
             <option value="genset">⚡ Genset</option>
             <option value="pc">💻 Spek PC</option>
+            <option value="mission">🎯 Misi &amp; Report</option>
           </select>
           <button type="button" class="btn btn-success btn-sm" id="btnExportExcel">📊 Excel (.xlsx + Foto)</button>
           <button type="button" class="btn btn-outline btn-sm" id="btnExportCSV">📄 CSV</button>
@@ -538,18 +532,17 @@
             <button type="button" class="btn btn-outline btn-sm" id="btnEnableBrowserNotif">🔔 Aktifkan Notifikasi HP/PC</button>
           </div>
           <div id="adminEmailSection" class="hidden">
-            <label style="display:block; margin-bottom:8px;">Kelola User Terdaftar (1 Email = 1 Nama Terkunci + Password)</label>
+            <label style="display:block; margin-bottom:8px;">Kelola User Terdaftar (1 Email = 1 Nama Terkunci)</label>
             <div class="form-grid" style="margin-bottom:8px;">
               <div class="form-group"><input type="email" id="addEmailInput" placeholder="Email (contoh@gmail.com)" /></div>
               <div class="form-group"><input type="text" id="addNameInput" placeholder="Nama User (Terkunci)" /></div>
-              <div class="form-group">
+              <div class="form-group full">
                 <select id="addRoleInput">
                   <option value="Technical Support">Technical Support</option>
                   <option value="IT Support">IT Support</option>
                   <option value="Admin Operasional">Admin Operasional</option>
                 </select>
               </div>
-              <div class="form-group"><input type="password" id="addPassInput" placeholder="Password (kosongkan = user buat sendiri)" style="width:100%; padding:9px 12px; border:1px solid var(--border); border-radius:9px; font-size:14px; font-family:inherit; color:var(--text); background:var(--surface-2);" /></div>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="btnAddAllowedEmail">+ Daftarkan / Update User</button>
             <div class="email-list" id="allowedEmailList" style="margin-top:10px;"></div>
@@ -729,7 +722,7 @@
       'use strict';
 
       const DRIVE_FILE_ID = '1fNF1WuTjqV-2daDmQtvGyjN1GhAOu8aY';
-      const DEFAULT_DRIVE_API_URL = 'https://script.google.com/macros/s/AKfycbyWndjPSJPkAhDeCpQ8_lDHRevkaArY-OCYpzVVL66GvAQWeBwrIbG0mwyc70fkF8hV/exec';
+      const DEFAULT_DRIVE_API_URL = '';
 
       const CATEGORIES = {
         motor: {
@@ -810,7 +803,8 @@
         note: '',
         photos: [],
         records: [],
-        jobs: [], // Missions & Reports
+        jobs: [],
+        deletedIds: [], // Missions & Reports
         missionPhotos: [],
         reportPhotos: [],
         reportingMissionId: null,
@@ -818,7 +812,7 @@
         user: null,
         feedLimit: 15,
         registeredUsers: [
-          { email: 'muhammadtaufik1703@gmail.com', name: 'Taufik (Admin)', role: 'Technical Support', passwordHash: '' }
+          { email: 'muhammadtaufik1703@gmail.com', name: 'Taufik (Admin)', role: 'Technical Support' }
         ],
         allowedEmails: ['muhammadtaufik1703@gmail.com'],
         driveApiUrl: DEFAULT_DRIVE_API_URL,
@@ -1337,8 +1331,7 @@
         listEl.innerHTML = '';
         state.registeredUsers.forEach((u, idx) => {
           const chip = document.createElement('span'); chip.className = 'email-chip';
-          const pwInfo = u.passwordSaved ? ` • 🔑 ${escapeHtml(u.passwordSaved)}` : ' • 🔑 belum diset';
-          chip.innerHTML = `<span><strong>${escapeHtml(u.name)}</strong> (${escapeHtml(u.email)})${pwInfo}</span>`;
+          chip.innerHTML = `<span><strong>${escapeHtml(u.name)}</strong> (${escapeHtml(u.email)})</span>`;
           if (u.email.toLowerCase() !== ADMIN_EMAIL) {
             const del = document.createElement('button'); del.type = 'button'; del.textContent = '×';
             del.addEventListener('click', () => {
@@ -1361,6 +1354,12 @@
             const resp = await fetch(`${state.driveApiUrl}?email=${encodeURIComponent(qEmail)}`);
             const data = await resp.json();
             if (data.error) return data;
+            if (Array.isArray(data.deletedIds)) {
+              state.deletedIds = Array.from(new Set([...state.deletedIds, ...data.deletedIds]));
+              try { localStorage.setItem('ts_deleted_ids_v1', JSON.stringify(state.deletedIds)); } catch (e) {}
+              state.records = state.records.filter(r => !state.deletedIds.includes(r.id));
+              state.jobs = state.jobs.filter(j => !state.deletedIds.includes(j.id));
+            }
             if (Array.isArray(data.registeredUsers) && data.registeredUsers.length > 0) {
               state.registeredUsers = data.registeredUsers;
               saveUsersToLocal();
@@ -1375,6 +1374,7 @@
                 email: state.user.email,
                 allowedEmails: state.registeredUsers.map(u => u.email.toLowerCase()),
                 registeredUsers: state.registeredUsers,
+                deletedIds: state.deletedIds,
                 records: state.records,
                 jobs: state.jobs,
                 updatedAt: Date.now()
@@ -1448,15 +1448,43 @@
         return state.records.filter(r => (cat === 'all' || r.category === cat) && (!q || [r.category, CATEGORIES[r.category]?.label, ...Object.values(r.meta || {}), r.note || ''].join(' ').toLowerCase().includes(q)));
       }
 
+      function getFilteredMissions() {
+        const q = (document.getElementById('searchHistory').value || '').toLowerCase().trim();
+        const cat = document.getElementById('filterCategory').value;
+        if (cat !== 'all' && cat !== 'mission') return [];
+        return state.jobs.filter(j => !q || [j.title, j.category, j.location, j.author, j.completedBy, j.desc, j.reportNote, j.status].join(' ').toLowerCase().includes(q));
+      }
+
       function renderAssetsArchive() {
-        const listEl = document.getElementById('assetArchiveList'), records = getFilteredRecords();
-        if (!records.length) { listEl.innerHTML = `<div class="empty-state">Tidak ada data aset.</div>`; return; }
+        const listEl = document.getElementById('assetArchiveList');
+        const records = getFilteredRecords();
+        const missions = getFilteredMissions();
+        if (!records.length && !missions.length) {
+          listEl.innerHTML = `<div class="empty-state">Tidak ada data aset atau misi.</div>`;
+          return;
+        }
         listEl.innerHTML = '';
+
+        missions.forEach(j => {
+          const isDone = j.status === 'Selesai';
+          const card = document.createElement('div');
+          card.className = `post-card ${isDone ? 'mission-done' : 'mission-open'}`;
+          const photoCount = (j.photos || []).length + (j.reportPhotos || []).length;
+          card.innerHTML = `<div class="post-header"><div><div class="post-author-name">🎯 ${escapeHtml(j.title || '-')}</div><div class="post-author-sub">${escapeHtml(formatIndoDate(j.tanggal))} • 👤 ${escapeHtml(j.author || '-')}${isDone ? ` → ✅ ${escapeHtml(j.completedBy || '-')}` : ''} ${photoCount ? `• 📷 ${photoCount}` : ''}</div></div><span class="${isDone ? 'pill-ok' : 'pill-warn'}">${isDone ? '✅ Selesai' : '🎯 Aktif'}</span></div>${(j.reportNote || j.desc) ? `<div style="padding:0 14px 10px;"><div class="${isDone ? 'report-box' : 'post-note'}">${escapeHtml(j.reportNote || j.desc)}</div></div>` : ''}`;
+          const act = document.createElement('div'); act.style = 'padding:8px 14px 12px; display:flex; gap:6px; flex-wrap:wrap; border-top:1px solid var(--border);';
+          if (!isDone) {
+            const bRep = document.createElement('button'); bRep.className = 'btn btn-success btn-sm'; bRep.textContent = '✅ Report'; bRep.addEventListener('click', () => openReportModal(j));
+            act.appendChild(bRep);
+          }
+          const bDel = document.createElement('button'); bDel.className = 'btn btn-danger-soft btn-sm'; bDel.textContent = '🗑️'; bDel.addEventListener('click', () => { state.pendingDelete = { type: 'job', id: j.id }; document.getElementById('modalConfirmDelete').classList.add('open'); });
+          act.appendChild(bDel); card.appendChild(act); listEl.appendChild(card);
+        });
+
         records.forEach(r => {
           const schema = CATEGORIES[r.category] || CATEGORIES.motor, m = r.meta || {};
           const ok = (r.items || []).filter(i => i.status === 'ok').length, bad = (r.items || []).length - ok;
           const card = document.createElement('div'); card.className = 'post-card';
-          card.innerHTML = `<div class="post-header"><div><div class="post-author-name">${schema.emoji} ${escapeHtml(m.namaUnit || '-')} ${m.kodeId ? `(${escapeHtml(m.kodeId)})` : ''}</div><div class="post-author-sub">${escapeHtml(formatIndoDate(m.tanggal))} • 👤 ${escapeHtml(m.petugas || '-')}</div></div><span class="${bad > 0 ? 'pill-bad' : 'pill-ok'}">${ok} ✅ / ${bad} ❌</span></div>${r.note ? `<div style="padding:0 14px 10px;"><div class="post-note">*nb ${escapeHtml(r.note)}</div></div>` : ''}`;
+          card.innerHTML = `<div class="post-header"><div><div class="post-author-name">${schema.emoji} ${escapeHtml(m.namaUnit || '-')} ${m.kodeId ? `(${escapeHtml(m.kodeId)})` : ''}</div><div class="post-author-sub">${escapeHtml(formatIndoDate(m.tanggal))} • 👤 ${escapeHtml(m.petugas || '-')} ${(r.photos || []).length ? `• 📷 ${r.photos.length}` : ''}</div></div><span class="${bad > 0 ? 'pill-bad' : 'pill-ok'}">${ok} ✅ / ${bad} ❌</span></div>${r.note ? `<div style="padding:0 14px 10px;"><div class="post-note">*nb ${escapeHtml(r.note)}</div></div>` : ''}`;
           const act = document.createElement('div'); act.style = 'padding:8px 14px 12px; display:flex; gap:6px; flex-wrap:wrap; border-top:1px solid var(--border);';
           const bDet = document.createElement('button'); bDet.className = 'btn btn-outline btn-sm'; bDet.textContent = '👁️ Detail'; bDet.addEventListener('click', () => openDetailModal(r));
           const bWA = document.createElement('button'); bWA.className = 'btn btn-outline btn-sm'; bWA.textContent = '💬 WA'; bWA.addEventListener('click', () => openWhatsAppModal(buildWhatsAppText(r)));
@@ -1529,54 +1557,124 @@
       function makeDrawingXml(anchors) {
         return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` + anchors.map((a, i) => `<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${a.col}</xdr:col><xdr:colOff>38100</xdr:colOff><xdr:row>${a.row}</xdr:row><xdr:rowOff>38100</xdr:rowOff></xdr:from><xdr:to><xdr:col>${a.col + 1}</xdr:col><xdr:colOff>-38100</xdr:colOff><xdr:row>${a.row + 1}</xdr:row><xdr:rowOff>-38100</xdr:rowOff></xdr:to><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="Foto_${i + 1}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="${a.rId}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>`).join('') + `</xdr:wsDr>`;
       }
-      function exportToXLSX() {
-        const records = getFilteredRecords(); if (!records.length && !state.jobs.length) { showToast('Belum ada data'); return; }
-        const mf = [], ga = [], gr = [['Tanggal', 'Sumber', 'Nama / Judul', 'Identitas', 'Catatan', 'Foto']], grh = { 1: 24 };
-        const addP = (ph, t, s, n, k, nt) => (ph || []).forEach(du => {
-          const p = dataUrlToBytes(du); if (!p) return;
-          const idx = mf.length + 1, mn = `image${idx}.${p.ext}`, rId = `rId${idx}`;
-          mf.push({ name: `xl/media/${mn}`, data: p.bytes, rId, target: `../media/${mn}` });
-          const r0 = gr.length; gr.push([t || '', s, n || '', k || '', nt || '', '']); grh[r0 + 1] = 115; ga.push({ col: 5, row: r0, rId });
-        });
-        const sr = [['Tanggal', 'Kategori', 'Nama / Unit', 'Plat / Divisi', 'KM / HM / OS', 'Servis / CPU', 'Baik', 'Bermasalah', 'Catatan', 'Foto', 'Petugas']];
-        records.forEach(r => {
-          const m = r.meta || {}, ok = (r.items || []).filter(i => i.status === 'ok').length;
-          sr.push([m.tanggal || '', CATEGORIES[r.category]?.label || r.category, m.namaUnit || '', m.kodeId || '', m.meterSekarang || m.os || '', m.meterServis || m.cpu || '', ok, (r.items || []).length - ok, r.note || '', (r.photos || []).length, m.petugas || '']);
-          addP(r.photos, m.tanggal, CATEGORIES[r.category]?.label, m.namaUnit, m.kodeId, r.note);
-        });
-        const sheets = [{ name: 'Ringkasan Aset', rows: sr, colWidths: [13, 12, 22, 20, 22, 24, 10, 12, 28, 10, 16] }];
+      async function resolvePhotoBytes(src) {
+        if (!src || typeof src !== 'string') return null;
+        if (src.startsWith('data:image/')) return dataUrlToBytes(src);
+        if (src.startsWith('https://')) {
+          try {
+            const resp = await fetch(src);
+            if (!resp.ok) return null;
+            const buf = await resp.arrayBuffer();
+            const ct = resp.headers.get('content-type') || '';
+            return { bytes: new Uint8Array(buf), ext: ct.includes('png') ? 'png' : 'jpg' };
+          } catch (e) { return null; }
+        }
+        return null;
+      }
+
+      async function exportToXLSX() {
+        const records = getFilteredRecords();
+        const missions = getFilteredMissions();
+        if (!records.length && !missions.length) { showToast('Belum ada data'); return; }
+        showToast('Menyiapkan file Excel & foto...');
+
+        const mf = [];
+        const mainAnchors = [];
+        const mainRowHeights = { 1: 24 };
+
+        // Unified table: Data + Embedded Photos in the SAME table!
+        const unifiedRows = [
+          ['Tanggal', 'Tipe / Kategori', 'Nama Unit / Judul Misi', 'Plat / Divisi / Lokasi', 'Info / KM / Spek / Status', 'Hasil / Pembuat', 'Catatan / Laporan', 'Foto 1', 'Foto 2', 'Foto 3']
+        ];
+
+        const appendPhotosToRow = async (rowArr, photoList, rowIndex0) => {
+          let colStart = 7; // Foto 1 = col 7 (H), Foto 2 = col 8 (I), Foto 3 = col 9 (J)
+          let hasAny = false;
+          for (let i = 0; i < Math.min(3, (photoList || []).length); i++) {
+            const p = await resolvePhotoBytes(photoList[i]);
+            if (!p) continue;
+            const idx = mf.length + 1;
+            const mn = `image${idx}.${p.ext}`;
+            const rId = `rId${idx}`;
+            mf.push({ name: `xl/media/${mn}`, data: p.bytes, rId, target: `../media/${mn}` });
+            mainAnchors.push({ col: colStart + i, row: rowIndex0, rId });
+            hasAny = true;
+          }
+          if (hasAny) mainRowHeights[rowIndex0 + 1] = 115;
+        };
+
+        for (const r of records) {
+          const m = r.meta || {};
+          const ok = (r.items || []).filter(i => i.status === 'ok').length;
+          const bad = (r.items || []).length - ok;
+          const info = r.category === 'pc'
+            ? [m.os, m.cpu, m.ram, m.storage].filter(Boolean).join(' | ')
+            : [m.meterSekarang ? 'Sekarang: ' + m.meterSekarang : '', m.meterServis ? 'Servis: ' + m.meterServis : ''].filter(Boolean).join(' | ');
+          const rowIndex0 = unifiedRows.length;
+          const rowArr = [
+            m.tanggal || '',
+            CATEGORIES[r.category]?.label || r.category,
+            m.namaUnit || '',
+            m.kodeId || '',
+            info,
+            `${ok} Baik / ${bad} Masalah (${m.petugas || '-'})`,
+            r.note || '',
+            '', '', ''
+          ];
+          unifiedRows.push(rowArr);
+          await appendPhotosToRow(rowArr, r.photos, rowIndex0);
+        }
+
+        for (const j of missions) {
+          const isDone = j.status === 'Selesai';
+          const rowIndex0 = unifiedRows.length;
+          const allPhotos = [...(j.photos || []), ...(j.reportPhotos || [])];
+          const rowArr = [
+            j.tanggal || '',
+            `Misi (${j.category || 'TS'})`,
+            j.title || '',
+            j.location || '-',
+            isDone ? 'SUDAH DISELESAIKAN' : `MISI AKTIF (${j.priority || 'Normal'})`,
+            isDone ? `Oleh ${j.author || '-'} -> Selesai: ${j.completedBy || '-'}` : `Oleh ${j.author || '-'}`,
+            j.reportNote || j.desc || '',
+            '', '', ''
+          ];
+          unifiedRows.push(rowArr);
+          await appendPhotosToRow(rowArr, allPhotos, rowIndex0);
+        }
+
+        const sheets = [{
+          name: 'Data Aset & Misi',
+          rows: unifiedRows,
+          colWidths: [13, 16, 24, 20, 26, 22, 30, 22, 22, 22],
+          rowHeights: mainRowHeights,
+          drawingRid: mf.length ? 'rId1' : ''
+        }];
+
         ['motor', 'mobil', 'genset', 'pc'].forEach(cat => {
           const cr = records.filter(r => r.category === cat); if (!cr.length) return;
           const sc = CATEGORIES[cat], h = sc.fields.map(f => f.label).concat(['Catatan', 'Item', 'Status']), rows = [h];
           cr.forEach(r => { const m = r.meta || {}, b = sc.fields.map(f => m[f.key] || ''); (r.items || []).forEach(it => rows.push(b.concat([r.note || '', it.name, it.status === 'ok' ? 'BAIK' : 'BERMASALAH']))); });
           sheets.push({ name: `Detail ${sc.label}`, rows, colWidths: h.map(() => 20) });
         });
-        if (state.jobs.length) {
-          const jr = [['Tanggal', 'Kategori', 'Judul Misi', 'Lokasi', 'Status', 'Pembuat', 'Penuntas', 'Laporan Selesai']];
-          state.jobs.forEach(j => {
-            jr.push([j.tanggal || '', j.category || '', j.title || '', j.location || '', j.status || '', j.author || '', j.completedBy || '-', j.reportNote || j.desc || '']);
-            addP([...(j.photos || []), ...(j.reportPhotos || [])], j.tanggal, 'Misi TS', j.title, j.location, j.reportNote || j.desc);
-          });
-          sheets.push({ name: 'Misi & Report TS', rows: jr, colWidths: [13, 18, 24, 18, 14, 15, 15, 32] });
-        }
-        let gsIdx = -1; if (mf.length) { gsIdx = sheets.length; sheets.push({ name: 'Galeri Foto Aset', rows: gr, colWidths: [14, 14, 24, 20, 28, 28], rowHeights: grh, drawingRid: 'rId1' }); }
+
         const hp = mf.some(m => m.name.endsWith('.png')), hj = mf.some(m => m.name.endsWith('.jpg'));
         const files = [
-          { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${hj ? '<Default Extension="jpg" ContentType="image/jpeg"/>' : ''}${hp ? '<Default Extension="png" ContentType="image/png"/>' : ''}<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${gsIdx >= 0 ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : ''}</Types>` },
+          { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-officedocument.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${hj ? '<Default Extension="jpg" ContentType="image/jpeg"/>' : ''}${hp ? '<Default Extension="png" ContentType="image/png"/>' : ''}<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}${mf.length ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : ''}</Types>` },
           { name: '_rels/.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
           { name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s, i) => `<sheet name="${xmlEscape(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>` },
           { name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
           { name: 'xl/styles.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf></cellXfs></styleSheet>` }
         ];
         sheets.forEach((s, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: makeSheetXml(s.rows, s) }));
-        if (gsIdx >= 0) {
-          files.push({ name: `xl/worksheets/_rels/sheet${gsIdx + 1}.xml.rels`, data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>` });
-          files.push({ name: 'xl/drawings/drawing1.xml', data: makeDrawingXml(ga) });
+        if (mf.length) {
+          files.push({ name: `xl/worksheets/_rels/sheet1.xml.rels`, data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>` });
+          files.push({ name: 'xl/drawings/drawing1.xml', data: makeDrawingXml(mainAnchors) });
           files.push({ name: 'xl/drawings/_rels/drawing1.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${mf.map(m => `<Relationship Id="${m.rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${m.target}"/>`).join('')}</Relationships>` });
           mf.forEach(m => files.push({ name: m.name, data: m.data }));
         }
-        triggerDownload(buildZip(files), `TS_Data_Aset_${todayISO()}.xlsx`);
-        showToast(mf.length ? `Excel (.xlsx) + ${mf.length} foto diunduh` : 'Excel (.xlsx) diunduh');
+        triggerDownload(buildZip(files), `TS_Data_Aset_Misi_${todayISO()}.xlsx`);
+        showToast(mf.length ? `Excel (.xlsx) + ${mf.length} foto dalam 1 tabel diunduh` : 'Excel (.xlsx) diunduh');
       }
 
       function exportToCSV() {
@@ -1598,7 +1696,7 @@
         const mergeList = async (arr, target, sn, lk, isJobs = false) => {
           if (!Array.isArray(arr)) return;
           for (const item of arr) {
-            if (!item || !item.id) continue;
+            if (!item || !item.id || state.deletedIds.includes(item.id)) continue;
             const idx = target.findIndex(x => x.id === item.id);
             if (idx < 0 || (item.updatedAt || 0) > (target[idx].updatedAt || 0)) {
               if (idx < 0 && isJobs && item.status !== 'Selesai') {
@@ -1665,24 +1763,18 @@
       }
 
       function bindEvents() {
-        document.getElementById('firstLoginEmail').addEventListener('input', e => {
-          const em = (e.target.value || '').trim().toLowerCase();
-          const usr = state.registeredUsers.find(u => u.email.toLowerCase() === em);
-          const showHint = Boolean(usr && !usr.passwordHash);
-          document.getElementById('firstAdminSetupHint').style.display = showHint ? 'block' : 'none';
-        });
-
-        // First-time Login Submit (1 Email = 1 Locked User + Password)
+        // First-time Login Submit (1 Email = 1 Locked User, tanpa password)
         document.getElementById('btnFirstLoginSubmit').addEventListener('click', async () => {
           const email = (document.getElementById('firstLoginEmail').value || '').trim().toLowerCase();
-          const pw = document.getElementById('firstLoginPassword').value || '';
           const errEl = document.getElementById('firstLoginErr');
           errEl.style.display = 'none';
 
-          if (!email || !email.includes('@')) { errEl.textContent = 'Masukkan email terdaftar yang valid.'; errEl.style.display = 'block'; return; }
-          if (!pw || pw.length < 4) { errEl.textContent = 'Password minimal 4 karakter.'; errEl.style.display = 'block'; return; }
+          if (!email || !email.includes('@')) {
+            errEl.textContent = 'Masukkan email terdaftar yang valid.';
+            errEl.style.display = 'block';
+            return;
+          }
 
-          // Try pulling latest registeredUsers from Drive if configured
           if (state.driveApiUrl && state.driveApiUrl.startsWith('https://')) {
             try {
               const resp = await fetch(`${state.driveApiUrl}?email=${encodeURIComponent(email)}`);
@@ -1694,22 +1786,9 @@
             } catch (e) {}
           }
 
-          const pwHash = await hashPassword(pw);
-          let found = state.registeredUsers.find(u => u.email.toLowerCase() === email);
-
+          const found = state.registeredUsers.find(u => u.email.toLowerCase() === email);
           if (!found) {
             errEl.textContent = 'Email belum didaftarkan oleh Admin.';
-            errEl.style.display = 'block';
-            return;
-          }
-
-          // First-time password setup by the user (saved to database for Admin recovery)
-          if (!found.passwordHash) {
-            found.passwordHash = pwHash;
-            found.passwordSaved = pw;
-            saveUsersToLocal();
-          } else if (found.passwordHash !== pwHash) {
-            errEl.textContent = 'Password salah.';
             errEl.style.display = 'block';
             return;
           }
@@ -1802,28 +1881,24 @@
           document.getElementById('firstLoginScreen').classList.remove('hidden');
         });
 
-        document.getElementById('btnAddAllowedEmail').addEventListener('click', async () => {
+        document.getElementById('btnAddAllowedEmail').addEventListener('click', () => {
           const emInp = document.getElementById('addEmailInput');
           const nmInp = document.getElementById('addNameInput');
           const rlInp = document.getElementById('addRoleInput');
-          const pwInp = document.getElementById('addPassInput');
           const em = (emInp.value || '').trim().toLowerCase();
           const nm = (nmInp.value || '').trim();
-          const pw = pwInp.value || '';
           if (!em || !em.includes('@')) { showToast('Format email tidak valid'); return; }
           if (!nm) { showToast('Nama user wajib diisi'); return; }
-          if (pw && pw.length < 4) { showToast('Password minimal 4 karakter (atau kosongkan)'); return; }
 
-          const passwordHash = pw ? await hashPassword(pw) : '';
           const idx = state.registeredUsers.findIndex(u => u.email.toLowerCase() === em);
-          const userRec = { email: em, name: nm, role: rlInp.value, passwordHash, passwordSaved: pw || '' };
+          const userRec = { email: em, name: nm, role: rlInp.value };
           if (idx >= 0) state.registeredUsers[idx] = userRec;
           else state.registeredUsers.push(userRec);
 
           saveUsersToLocal();
           renderAllowedEmails();
           syncDriveDatabase('push', true);
-          emInp.value = ''; nmInp.value = ''; pwInp.value = '';
+          emInp.value = ''; nmInp.value = '';
           showToast(`User ${nm} (${em}) tersimpan`);
         });
 
@@ -1841,10 +1916,14 @@
         document.getElementById('btnConfirmDeleteAction').addEventListener('click', async () => {
           if (!state.pendingDelete) return;
           const { type, id } = state.pendingDelete;
+          if (!state.deletedIds.includes(id)) {
+            state.deletedIds.push(id);
+            try { localStorage.setItem('ts_deleted_ids_v1', JSON.stringify(state.deletedIds)); } catch (e) {}
+          }
           if (type === 'record') { state.records = state.records.filter(r => r.id !== id); await dbDelete(STORE_RECORDS, id, state.records, LS_RECORDS_KEY); }
           else { state.jobs = state.jobs.filter(j => j.id !== id); await dbDelete(STORE_JOBS, id, state.jobs, LS_JOBS_KEY); }
           state.pendingDelete = null; document.getElementById('modalConfirmDelete').classList.remove('open');
-          renderHomeFeed(); renderAssetsArchive(); showToast('Data dihapus');
+          renderHomeFeed(); renderAssetsArchive(); showToast('Data dihapus permanen');
           syncDriveDatabase('push', true);
         });
 
@@ -1858,6 +1937,7 @@
           const ru = localStorage.getItem('ts_registered_users_v1'); if (ru) state.registeredUsers = JSON.parse(ru);
           const em = localStorage.getItem(LS_EMAILS_KEY); if (em) state.allowedEmails = JSON.parse(em);
           const nf = localStorage.getItem(LS_NOTIF_KEY); if (nf) state.notifications = JSON.parse(nf);
+          const dl = localStorage.getItem('ts_deleted_ids_v1'); if (dl) state.deletedIds = JSON.parse(dl);
         } catch (e) {}
         setInterval(() => { if (state.user && state.driveApiUrl) syncDriveDatabase('pull', true); }, 60000);
         bindEvents();
@@ -1868,8 +1948,15 @@
         renderNotifBadge();
 
         const recs = await dbGetAll(STORE_RECORDS, LS_RECORDS_KEY);
-        if (recs.length > 0) state.records = recs;
-        else { const s = getSampleRecord(); state.records = [s]; await dbPut(STORE_RECORDS, s, state.records, LS_RECORDS_KEY); }
+        const alreadySeeded = (() => { try { return localStorage.getItem('ts_sample_seeded_v1') === '1'; } catch (e) { return false; } })();
+        if (recs.length > 0) {
+          state.records = recs.filter(r => !state.deletedIds.includes(r.id));
+        } else if (!alreadySeeded) {
+          const s = getSampleRecord();
+          state.records = [s];
+          await dbPut(STORE_RECORDS, s, state.records, LS_RECORDS_KEY);
+          try { localStorage.setItem('ts_sample_seeded_v1', '1'); } catch (e) {}
+        }
         state.jobs = await dbGetAll(STORE_JOBS, LS_JOBS_KEY);
 
         if (!state.user) {
